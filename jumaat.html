@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Dashboard ESP32</title>
+<style>
+:root{
+  --bg:#060913;--pn:rgba(15,23,42,.82);--ln:#06b6d4;--ln2:#38bdf8;
+  --bt:linear-gradient(145deg,#0284c7,#0369a1);--bt2:linear-gradient(145deg,#06b6d4,#0284c7);
+  --tx:#f1f5f9;--mu:#94a3b8;--rd:rgba(153,27,27,.45);--ok:rgba(6,95,70,.55);
+}
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100%}
+body{
+  background:radial-gradient(circle at 50% 0%,#0f1e36 0%,#060913 70%);
+  color:var(--tx);font:15px system-ui,-apple-system,sans-serif;
+  padding:10px;-webkit-user-select:none;user-select:none;
+  min-height:100vh;min-height:100dvh;
+}
+.top{display:grid;grid-template-columns:repeat(3,1fr) auto auto;gap:10px;margin-bottom:10px}
+.chip{
+  border:1px solid rgba(56,189,248,.28);border-radius:14px;padding:10px 14px;
+  background:var(--pn);backdrop-filter:blur(10px);box-shadow:0 4px 20px rgba(0,0,0,.35);
+  position:relative;overflow:hidden;min-width:0;
+}
+.chip::before{content:"";position:absolute;left:0;top:18%;bottom:18%;width:3px;border-radius:0 3px 3px 0;background:var(--ln)}
+.chip small{display:block;color:var(--mu);font-size:11px;margin-bottom:2px}
+.chip b{font-size:21px;color:#fff;white-space:nowrap}
+.st{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-weight:700;font-size:13px;border:1px solid #10b981;border-radius:14px;
+  padding:0 16px;background:var(--ok);color:#6ee7b7;text-align:center;white-space:nowrap;
+}
+.st.bad{background:var(--rd);border-color:#ef4444;color:#fca5a5}
+.main{display:grid;grid-template-columns:minmax(120px,1fr) 2.2fr minmax(240px,1.25fr);gap:10px}
+.col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.pn{
+  background:var(--pn);border:1px solid rgba(148,163,184,.16);
+  border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;
+  backdrop-filter:blur(10px);min-width:0;
+}
+.pn.g{border-color:rgba(6,182,212,.38)}
+.pn.fill{flex:1}
+.hd{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ln2);font-weight:700}
+.hd span{color:var(--mu);font-size:11px}
+.hd a{color:var(--ln2);cursor:pointer;text-decoration:none;font-size:11px}
+.lb{font-size:12px;color:var(--mu);text-align:center;font-weight:700;letter-spacing:.6px;text-transform:uppercase}
+.lb span{color:var(--ln2)}
+.btn{
+  flex:1;min-height:58px;border:1px solid rgba(56,189,248,.5);border-radius:14px;
+  background:var(--bt);color:#fff;font:700 16px system-ui;touch-action:none;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 5px 0 #075985;transition:transform .08s ease;
+}
+.btn.on,.btn:active{background:var(--bt2);transform:translateY(3px)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g2 .btn{min-height:60px}
+.cw{position:relative;height:220px;background:rgba(3,7,18,.45);border-radius:10px;overflow:hidden}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#ser{
+  background:#030712;border-radius:10px;padding:10px;height:130px;overflow:auto;
+  font:12.5px monospace;color:#38bdf8;white-space:pre-wrap;
+}
+
+/* PWM & SERVO SLIDER BOX */
+.ctrlBox{
+  background:rgba(3,7,18,.55);border:1px solid rgba(56,189,248,.25);
+  border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;
+}
+.ctrlHead{
+  display:flex;justify-content:space-between;align-items:center;
+  color:var(--ln2);font-size:12px;font-weight:700;
+}
+.ctrlHead b{font-size:16px;color:#fff}
+input[type=range]{width:100%;height:8px;accent-color:#06b6d4;cursor:pointer}
+.pwmScale{display:flex;justify-content:space-between;font-size:10px;color:var(--mu)}
+.sBtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sBtns .btn{min-height:42px;font-size:13px;border-radius:10px;box-shadow:0 3px 0 #075985}
+
+#pin{
+  position:fixed;inset:0;background:rgba(3,7,18,.88);backdrop-filter:blur(12px);
+  display:flex;align-items:center;justify-content:center;z-index:9;
+}
+#pin div{
+  background:rgba(15,23,42,.95);border:1px solid rgba(56,189,248,.45);border-radius:20px;
+  padding:26px;width:min(330px,90vw);display:flex;flex-direction:column;gap:14px;text-align:center;
+}
+#pin h3{color:#fff;font-size:18px}
+#pin input{
+  padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,.35);
+  background:#030712;color:var(--ln2);font-size:20px;text-align:center;
+}
+#pe{color:#f87171;min-height:18px;font-size:13px}
+#pin .btn{min-height:48px;flex:none}
+
+/* RTC (HARI + TANGGAL) & TOMBOL CSV */
+.chip .sub{display:block;color:var(--ln2);font-size:11px;font-weight:700;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .rw{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
+.mini{
+  border:1px solid rgba(56,189,248,.5);border-radius:8px;background:var(--bt);color:#fff;
+  font:700 11px system-ui;padding:5px 10px;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:5px;touch-action:manipulation;
+}
+.mini svg{width:12px;height:12px;flex:none}
+.mini:active{background:var(--bt2)}
+.mini:disabled{opacity:.65;cursor:default}
+
+/* BLOK MOBIL SPIRIT */
+.ms{gap:8px}
+.msh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.msn{font-size:16px;font-weight:800;letter-spacing:2px;color:#fff}
+.pill{
+  font-size:10px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;
+  border:1px solid #10b981;background:var(--ok);color:#6ee7b7;
+}
+.pill.bad{background:var(--rd);border-color:#ef4444;color:#fca5a5}
+.msg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{background:rgba(3,7,18,.55);border:1px solid rgba(56,189,248,.25);border-radius:10px;padding:6px 8px;min-width:0}
+.tile small{display:block;color:var(--mu);font-size:9.5px;letter-spacing:.4px}
+.tile b{display:block;color:#fff;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile b.act{color:#6ee7b7}
+
+/* HP PORTRAIT */
+@media(max-width:700px) and (orientation:portrait){
+  .top{grid-template-columns:1fr 1fr}
+  .main{grid-template-columns:1fr}
+  .st{min-height:46px}
+  .col .btn{min-height:60px}
+  .chip.sdc{grid-column:span 2}
+  .msg{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* HP LANDSCAPE */
+@media(orientation:landscape) and (max-height:540px){
+  body{
+    height:100vh;height:100dvh;min-height:0;overflow:hidden;
+    display:flex;flex-direction:column;font-size:11px;padding:4px;
+  }
+  .top{grid-template-columns:repeat(3,minmax(0,1fr)) auto auto;gap:5px;margin-bottom:5px;flex-shrink:0}
+  .chip{padding:3px 9px;border-radius:9px}
+  .chip small{font-size:8.5px}
+  .chip b{font-size:13px}
+  .st{font-size:10px;padding:0 9px}
+  .main{
+    flex:1;min-height:0;gap:5px;
+    grid-template-columns:minmax(95px,.88fr) 2fr minmax(195px,1.35fr);
+    grid-template-rows:minmax(0,1fr);
+  }
+  .main>.pn,.col{min-height:0;height:100%}
+  .col{gap:5px}
+  .pn{padding:5px 6px;gap:4px;border-radius:10px;min-height:0}
+  .col>.pn{flex:1;min-height:0}
+  .col>.pn.ms{flex:none}
+  .col>.pn.gr{flex:1.65}
+  .col>.pn.sr{flex:1}
+  .chip .sub{font-size:8.5px;margin-top:0}
+  .mini{font-size:9px;padding:2px 7px;border-radius:6px;gap:3px}
+  .mini svg{width:9px;height:9px}
+  .ms{gap:3px}
+  .msn{font-size:11px;letter-spacing:1.5px}
+  .pill{font-size:8px;padding:1px 6px}
+  .msg{gap:4px}
+  .tile{padding:2px 6px;border-radius:7px}
+  .tile small{font-size:7.5px}
+  .tile b{font-size:11px}
+  .col:nth-child(3)>.pn:first-child{flex:1}
+  .col:nth-child(3)>.pn:last-child{flex:1.6}
+  .hd{font-size:10px}
+  .lb{font-size:9px}
+  .btn{min-height:0;height:100%;font-size:12px;border-radius:8px;padding:2px 4px}
+  .g2{gap:4px;min-height:0}
+  .g2 .btn{min-height:0}
+  .pn.fill>.g2{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+  .cw{flex:1;height:auto;min-height:0}
+  #ser{flex:1;height:auto;min-height:0;font-size:9.5px;padding:4px 6px}
+  .ctrlBox{padding:5px;gap:4px}
+  .ctrlHead{font-size:9.5px}
+  .ctrlHead b{font-size:12px}
+  .sBtns .btn{min-height:28px;font-size:10px;box-shadow:0 2px 0 #075985}
+  #pin div{padding:14px;gap:8px}
+}
+</style>
+</head>
+<body>
+
+<!-- PIN -->
+<div id="pin">
+  <div>
+    <h3>Otorisasi Dashboard</h3>
+    <input id="pi" type="password" autocomplete="off" placeholder="PIN">
+    <div id="pe"></div>
+    <button class="btn" id="pb">Masuk</button>
+  </div>
+</div>
+
+<!-- STATUS -->
+<div class="top">
+  <div class="chip"><small>SUHU OBJEK</small><b id="suhu">- C</b></div>
+  <div class="chip"><small>WAKTU RTC</small><b id="waktu">--:--:--</b><span class="sub" id="tgl">-</span></div>
+  <div class="chip sdc">
+    <small>SD CARD</small>
+    <div class="rw">
+      <b id="sd">Menunggu...</b>
+      <button class="mini" id="csvBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>
+        <span id="csvTxt">Unduh CSV</span>
+      </button>
+    </div>
+  </div>
+  <div class="st bad" id="brk">Broker Terputus</div>
+  <div class="st bad" id="fb">Firebase Menunggu</div>
+</div>
+
+<div class="main">
+  <!-- KONTROL MOTOR -->
+  <div class="pn g">
+    <div class="lb">GERAK MAJU / MUNDUR</div>
+    <button class="btn" id="bF">MAJU</button>
+    <button class="btn" id="bB">MUNDUR</button>
+
+    <div class="ctrlBox">
+      <div class="ctrlHead">
+        <span>KECEPATAN MOTOR</span>
+        <b id="pwmValue">180</b>
+      </div>
+      <input type="range" id="pwmSlider" min="0" max="255" step="1" value="180">
+      <div class="pwmScale">
+        <span>0 - STOP</span>
+        <span>255 - MAX</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- GRAFIK DAN SERIAL -->
+  <div class="col">
+    <!-- BLOK MOBIL SPIRIT -->
+    <div class="pn g ms">
+      <div class="msh">
+        <span class="msn">MOBIL SPIRIT</span>
+        <span class="pill bad" id="msSt">OFFLINE</span>
+      </div>
+      <div class="msg">
+        <div class="tile"><small>GERAK</small><b id="msGerak">-</b></div>
+        <div class="tile"><small>KECEPATAN</small><b id="msPwm">-</b></div>
+        <div class="tile"><small>NAIK/TURUN</small><b id="msS1">-</b></div>
+        <div class="tile"><small>CAPIT</small><b id="msS2">-</b></div>
+      </div>
+    </div>
+
+    <div class="pn g gr">
+      <div class="hd">Grafik Suhu <span>Real-time</span></div>
+      <div class="cw"><canvas id="cv"></canvas></div>
+    </div>
+    <div class="pn g fill sr">
+      <div class="hd">Serial Monitor ESP32 <a id="clr">Bersihkan</a></div>
+      <div id="ser"></div>
+    </div>
+  </div>
+
+  <!-- SERVO CAPIT DAN BELOK -->
+  <div class="col">
+    <div class="pn fill">
+      <div class="lb">BELOK MOBIL</div>
+      <div class="g2" style="flex:1">
+        <button class="btn" id="bL">KIRI</button>
+        <button class="btn" id="bR">KANAN</button>
+      </div>
+    </div>
+
+    <div class="pn g">
+      <div class="lb">KONTROL CAPIT (SERVO)</div>
+
+      <!-- Servo 1: Naik / Turun (Pin 16) -->
+      <div class="ctrlBox">
+        <div class="ctrlHead">
+          <span>Naik / Turun (Pin 16)</span>
+          <b id="v1">90 deg</b>
+        </div>
+        <input type="range" id="s1" min="0" max="180" value="90" oninput="kirimServo(1, this.value)">
+        <div class="sBtns">
+          <button class="btn" onclick="geserServo(1, 10)">NAIK (+10)</button>
+          <button class="btn" onclick="geserServo(1, -10)">TURUN (-10)</button>
+        </div>
+      </div>
+
+      <!-- Servo 2: Capit Barang (Pin 17) -->
+      <div class="ctrlBox">
+        <div class="ctrlHead">
+          <span>Capit Barang (Pin 17)</span>
+          <b id="v2">90 deg</b>
+        </div>
+        <input type="range" id="s2" min="0" max="180" value="90" oninput="kirimServo(2, this.value)">
+        <div class="sBtns">
+          <button class="btn" onclick="geserServo(2, 10)">BUKA (+10)</button>
+          <button class="btn" onclick="geserServo(2, -10)">TUTUP (-10)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let cli = null, base = '', pts = [], brokerUp = false, espSeen = false;
+
+// Batasi kiriman slider (maks 1 pesan / 80 ms) + abaikan echo dari ESP32 saat slider digeser
+let lastUI = 0;
+const lastP = {}, tP = {};
+function pubThrottle(k, v){
+  const n = Date.now(); lastUI = n;
+  clearTimeout(tP[k]);
+  if(n - (lastP[k] || 0) >= 80){ lastP[k] = n; pub(k, v); }
+  else tP[k] = setTimeout(() => { lastP[k] = Date.now(); pub(k, v); }, 80);
+}
+
+function log(m, nots){
+  const d = new Date();
+  const t = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('.');
+  const el = $('ser');
+  el.textContent += (el.textContent ? '\n' : '') + (nots ? '' : '['+t+'] ') + m;
+  const l = el.textContent.split('\n');
+  if(l.length > 200) el.textContent = l.slice(-200).join('\n');
+  el.scrollTop = el.scrollHeight;
+}
+$('clr').onclick = () => { $('ser').textContent = ''; };
+log('Menunggu otentikasi PIN...', true);
+
+function masuk(){
+  const v = $('pi').value.trim();
+  if(!/^[A-Za-z0-9_-]{4,}$/.test(v)){ $('pe').textContent = 'PIN minimal 4 karakter'; return; }
+  base = 'esp32dash/' + v;
+  $('pin').style.display = 'none';
+  log('PIN diterima. Menghubungkan ke MQTT...');
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/mqtt@5.3.4/dist/mqtt.min.js';
+  s.onload = connect;
+  s.onerror = () => log('Gagal memuat pustaka MQTT. Periksa internet.');
+  document.head.appendChild(s);
+}
+$('pb').onclick = masuk;
+$('pi').addEventListener('keydown', e => { if(e.key === 'Enter') masuk(); });
+
+function setBroker(ok){
+  if(ok === brokerUp && $('brk').dataset.s) return;
+  brokerUp = ok; $('brk').dataset.s = 1;
+  $('brk').textContent = ok ? 'Broker Terhubung' : 'Broker Terputus';
+  $('brk').classList.toggle('bad', !ok);
+  log(ok ? 'Web terhubung ke broker MQTT' : 'Koneksi broker terputus, mencoba lagi...');
+}
+
+function connect(){
+  cli = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
+    clientId: 'web-' + Math.random().toString(16).slice(2,8),
+    reconnectPeriod: 3000
+  });
+  cli.on('connect', () => {
+    setBroker(true);
+    cli.subscribe(['suhu','waktu','tanggal','sd','firebase','log','servo','status','pwm','gerak','csv/ctl','csv/data'].map(k => base + '/' + k));
+    setTimeout(() => { if(!espSeen) log('ESP32 belum merespons. Periksa PIN atau koneksi ESP32.'); }, 6000);
+  });
+  cli.on('close', () => setBroker(false));
+  cli.on('message', (t, p) => {
+    const k = t.slice(base.length + 1), m = p.toString();
+    espSeen = true;
+    if(k == 'suhu'){
+      const v = parseFloat(m);
+      if(!isNaN(v)){
+        $('suhu').textContent = v.toFixed(1).replace('.',',') + ' C';
+        pts.push(v); if(pts.length > 60) pts.shift(); draw();
+      }
+    }
+    else if(k == 'waktu') $('waktu').textContent = m;
+    else if(k == 'tanggal') $('tgl').textContent = m;
+    else if(k == 'sd') $('sd').textContent = m == 'ok' ? 'Tersimpan' : 'Tidak tersimpan';
+    else if(k == 'firebase'){
+      const ok = m == 'ok';
+      $('fb').textContent = ok ? 'Firebase Terhubung' : 'Firebase Gagal';
+      $('fb').classList.toggle('bad', !ok);
+    }
+    else if(k == 'log') log(m);
+    else if(k == 'servo'){
+      const a = m.split(',');
+      if(a.length === 2){ $('msS1').textContent = a[0] + ' deg'; $('msS2').textContent = a[1] + ' deg'; }
+      if(a.length === 2 && Date.now() - lastUI > 800){
+        $('s1').value = a[0]; $('v1').textContent = a[0] + ' deg';
+        $('s2').value = a[1]; $('v2').textContent = a[1] + ' deg';
+      }
+    }
+    else if(k == 'pwm'){
+      const v = parseInt(m);
+      if(!isNaN(v)) $('msPwm').textContent = Math.round(v * 100 / 255) + '%';
+      if(!isNaN(v) && Date.now() - lastUI > 800){ $('pwmSlider').value = v; $('pwmValue').textContent = v; }
+    }
+    else if(k == 'status'){
+      log('ESP32 ' + m);
+      const on = m == 'online';
+      $('msSt').textContent = on ? 'ONLINE' : 'OFFLINE';
+      $('msSt').classList.toggle('bad', !on);
+      if(!on) setGerak('-');
+    }
+    else if(k == 'gerak') setGerak(m);
+    else if(k == 'csv/ctl') csvCtl(m);
+    else if(k == 'csv/data') csvData(m);
+  });
+}
+
+function pub(k, m){ if(cli && cli.connected) cli.publish(base + '/' + k, String(m)); }
+
+// BLOK MOBIL SPIRIT: status gerak
+function setGerak(g){
+  const e = $('msGerak');
+  e.textContent = g;
+  e.classList.toggle('act', g !== '-' && g !== 'BERHENTI');
+}
+
+// DOWNLOAD CSV: file suhu.csv dibaca dari SD Card ESP32, dikirim lewat MQTT per potongan
+let csv = {on:false, parts:[], exp:0, size:0, len:0, bad:false, to:null};
+function csvBtn(txt, dis){ $('csvTxt').textContent = txt; $('csvBtn').disabled = !!dis; }
+function csvReset(){ clearTimeout(csv.to); csv.on = false; csvBtn('Unduh CSV', false); }
+function csvGagal(msg){ log('CSV gagal: ' + msg); csvReset(); }
+function csvWatch(){
+  clearTimeout(csv.to);
+  csv.to = setTimeout(() => csvGagal('ESP32 tidak merespons (cek koneksi)'), 8000);
+}
+function unduhCSV(){
+  if(csv.on) return;
+  if(!cli || !cli.connected){ log('Belum terhubung ke broker MQTT.'); return; }
+  csv = {on:true, parts:[], exp:0, size:0, len:0, bad:false, to:null};
+  csvBtn('Meminta...', true);
+  log('Meminta suhu.csv dari SD Card...');
+  pub('csv/req', 'get');
+  csvWatch();
+}
+function csvCtl(m){
+  if(!csv.on) return;
+  const i = m.indexOf('|');
+  const cmd = i < 0 ? m : m.slice(0, i), arg = i < 0 ? '' : m.slice(i + 1);
+  if(cmd == 'start'){ csv.size = parseInt(arg) || 0; csvWatch(); }
+  else if(cmd == 'error') csvGagal(arg);
+  else if(cmd == 'end'){
+    if(csv.bad || csv.exp !== parseInt(arg)) csvGagal('data tidak lengkap, coba lagi');
+    else csvSimpan();
+  }
+}
+function csvData(m){
+  if(!csv.on) return;
+  const i = m.indexOf('|');
+  if(i < 0) return;
+  if(parseInt(m.slice(0, i)) !== csv.exp){ csv.bad = true; return; }
+  csv.parts.push(m.slice(i + 1));
+  csv.exp++;
+  csv.len += m.length - i - 1;
+  const pct = csv.size ? Math.min(100, Math.round(csv.len * 100 / csv.size)) : 0;
+  csvBtn('Mengunduh ' + pct + '%', true);
+  csvWatch();
+}
+function csvSimpan(){
+  let t = csv.parts.join('');
+  if(!t.trim()){ csvGagal('file kosong'); return; }
+  if(!/^waktu/i.test(t)) t = 'waktu,suhu_c\r\n' + t;
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const nama = 'suhu_' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+               '_' + p(d.getHours()) + p(d.getMinutes()) + '.csv';
+  const url = URL.createObjectURL(new Blob([t], {type: 'text/csv;charset=utf-8'}));
+  const a = document.createElement('a');
+  a.href = url; a.download = nama;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  log('CSV tersimpan: ' + nama + ' (' + (t.split('\n').filter(x => x.trim()).length - 1) + ' baris)');
+  csvReset();
+}
+$('csvBtn').onclick = unduhCSV;
+
+// KONTROL MOTOR
+function hold(id, cmd){
+  const b = $(id); let t = null;
+  const go = e => {
+    e.preventDefault(); if(t) return;
+    pub('motor', cmd);
+    t = setInterval(() => pub('motor', cmd), 200);
+    b.classList.add('on');
+  };
+  const no = () => {
+    if(!t) return;
+    clearInterval(t); t = null;
+    pub('motor', 'S');
+    b.classList.remove('on');
+  };
+  b.addEventListener('pointerdown', go);
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, no));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+hold('bF','F'); hold('bB','B'); hold('bL','L'); hold('bR','R');
+
+// KONTROL PWM
+$('pwmSlider').addEventListener('input', function(){
+  const v = parseInt(this.value);
+  $('pwmValue').textContent = v;
+  pubThrottle('pwm/set', v);
+});
+
+// KONTROL SERVO (SLIDER + TOMBOL CEPAT)
+function kirimServo(id, val){
+  val = Math.max(0, Math.min(180, parseInt(val)));
+  $('s' + id).value = val;
+  $('v' + id).textContent = val + ' deg';
+  pubThrottle('servo' + id, val);
+}
+function geserServo(id, step){
+  const cur = parseInt($('s' + id).value);
+  kirimServo(id, cur + step);
+}
+
+// GRAFIK SUHU
+function draw(){
+  const c = $('cv'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if(!r.width || !r.height) return;
+  c.width = r.width * dpr; c.height = r.height * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const W = r.width, H = r.height, sm = H < 170;
+  const L = sm ? 30 : 42, T = sm ? 7 : 10, B = sm ? 7 : 10, R = sm ? 8 : 10;
+  const lo = pts.length ? Math.floor(Math.min(...pts) - 1) : 0;
+  const hi = pts.length ? Math.ceil(Math.max(...pts) + 1) : 1;
+  g.font = (sm ? 9.5 : 12) + 'px system-ui'; g.textBaseline = 'middle';
+  for(let i = 0; i <= 5; i++){
+    const y = T + (H - T - B) * i / 5, v = hi - (hi - lo) * i / 5;
+    g.strokeStyle = 'rgba(148,163,184,0.12)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke();
+    g.fillStyle = '#94a3b8'; g.textAlign = 'right';
+    g.fillText(v.toFixed(1).replace('.',','), L - 5, y);
+  }
+  if(pts.length < 2) return;
+  const grad = g.createLinearGradient(0, T, 0, H - B);
+  grad.addColorStop(0, 'rgba(6,182,212,0.35)');
+  grad.addColorStop(1, 'rgba(6,182,212,0.0)');
+  g.beginPath();
+  pts.forEach((v, i) => {
+    const x = L + (W - L - R) * i / (pts.length - 1);
+    const y = T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.lineTo(W - R, H - B); g.lineTo(L, H - B); g.closePath();
+  g.fillStyle = grad; g.fill();
+  g.strokeStyle = '#38bdf8'; g.lineWidth = 2.5; g.shadowColor = '#06b6d4'; g.shadowBlur = 8;
+  g.beginPath();
+  pts.forEach((v, i) => {
+    const x = L + (W - L - R) * i / (pts.length - 1);
+    const y = T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.stroke(); g.shadowBlur = 0;
+}
+draw(); addEventListener('resize', draw);
+
+if(location.hash.length > 1){
+  $('pi').value = decodeURIComponent(location.hash.slice(1));
+  masuk();
+}
+</script>
+</body>
+</html>
